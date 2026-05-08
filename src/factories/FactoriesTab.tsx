@@ -1,5 +1,5 @@
 import { Container, Divider, SimpleGrid, Space, Stack } from '@mantine/core';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 // import { loadFromRemote } from '../auth/sync/loadFromRemote';
 import { useNavigate } from 'react-router-dom';
 import { useSession } from '@/auth/authSelectors';
@@ -11,6 +11,7 @@ import { useGameFactoriesIds } from '@/games/gamesSlice';
 import { useGameFactories } from '@/games/store/gameFactoriesSelectors';
 import { FactoriesFiltersMenu } from './filters/FactoriesFiltersMenu';
 import { FactoryGridCard } from './list/FactoryGridCard';
+import { sortFactoriesHierarchical } from './sortFactoriesHierarchical';
 
 export interface IFactoriesTabProps {}
 
@@ -38,6 +39,11 @@ export function FactoriesTab(_props: IFactoriesTabProps) {
   );
   const factoriesIds = useGameFactoriesIds(gameId);
   const factories = useGameFactories(gameId);
+  const factoriesById = useStore(state => state.factories.factories);
+  const orderedEntries = useMemo(
+    () => sortFactoriesHierarchical(factoriesIds, factoriesById),
+    [factoriesIds, factoriesById],
+  );
 
   return (
     <div>
@@ -47,19 +53,37 @@ export function FactoriesTab(_props: IFactoriesTabProps) {
         {!hasFactories && <FactoriesEmptyState />}
         {viewMode === 'spreadsheet' && (
           <Stack gap="md">
-            {factoriesIds.map((factoryId, index) => (
-              <FactoryRow
+            {orderedEntries.map(({ factoryId, depth }, index) => (
+              <div
                 key={`${factoryId}:${remoteSyncEpoch}`}
-                id={factoryId}
-                index={index}
-              />
+                style={{
+                  // Indent subfactories so the parent / child relation is
+                  // visible at a glance without restructuring the row.
+                  paddingLeft:
+                    depth > 0
+                      ? `calc(var(--mantine-spacing-md) * ${depth})`
+                      : undefined,
+                }}
+              >
+                <FactoryRow id={factoryId} index={index} />
+              </div>
             ))}
           </Stack>
         )}
         {viewMode === 'grid' && (
           <SimpleGrid spacing="lg" cols={3}>
-            {factoriesIds.map((factoryId, index) => (
-              <FactoryGridCard key={factoryId} id={factoryId} />
+            {orderedEntries.map(({ factoryId, depth }) => (
+              <div
+                key={factoryId}
+                style={{
+                  marginLeft:
+                    depth > 0
+                      ? `calc(var(--mantine-spacing-sm) * ${depth})`
+                      : undefined,
+                }}
+              >
+                <FactoryGridCard id={factoryId} />
+              </div>
             ))}
           </SimpleGrid>
         )}

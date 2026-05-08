@@ -67,6 +67,43 @@ export const factoriesSlice = createSlice({
           factory.allowedBuildings.splice(index, 1);
         }
       },
+    /**
+     * Sets (or clears) the parent factory id, persisting the
+     * subfactory / production chain relationship. Pass `null` to
+     * promote a subfactory back to a top-level factory. The parent is
+     * always another factory inside the same Game; callers are
+     * responsible for that invariant.
+     */
+    setFactoryParent:
+      (factoryId: string, parentFactoryId: string | null) => state => {
+        const factory = state.factories[factoryId];
+        if (!factory) return;
+        if (parentFactoryId === factoryId) return; // self-parent guard
+        factory.parentFactoryId = parentFactoryId;
+      },
+    /**
+     * Assigns the factory to a Kanban section (or `null` for the
+     * implicit "Unassigned" bucket). Caller must ensure the section
+     * exists on the owning game; deleting a section calls
+     * {@link clearFactoriesKanbanSection} to drop dangling references.
+     */
+    setFactoryKanbanSection:
+      (factoryId: string, kanbanSectionId: string | null) => state => {
+        const factory = state.factories[factoryId];
+        if (!factory) return;
+        factory.kanbanSectionId = kanbanSectionId;
+      },
+    /**
+     * Drops `kanbanSectionId` on every factory pointing at the given
+     * section so deleting a section never leaves dangling references.
+     */
+    clearFactoriesKanbanSection: (sectionId: string) => state => {
+      Object.values(state.factories).forEach(factory => {
+        if (factory.kanbanSectionId === sectionId) {
+          factory.kanbanSectionId = null;
+        }
+      });
+    },
   },
 });
 

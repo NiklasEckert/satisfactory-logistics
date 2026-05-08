@@ -1,7 +1,7 @@
 import type { JSONContent } from '@tiptap/react';
 import dayjs from 'dayjs';
 import { useShallow } from 'zustand/shallow';
-import { useStore } from '@/core/zustand';
+import { useShallowStore, useStore } from '@/core/zustand';
 import { createSlice } from '@/core/zustand-helpers/slices';
 import {
   FactoryBuildingsForRecipes,
@@ -15,6 +15,7 @@ import type {
   Game,
   GameRemoteData,
   GameSettings,
+  KanbanSection,
   ShowOutputFactoriesNodesMode,
 } from './Game';
 import { DEFAULT_SHOW_OUTPUT_FACTORIES_NODES } from './Game';
@@ -321,6 +322,91 @@ export const gamesSlice = createSlice({
       if (!game) return;
       delete game.collectedItems;
     },
+    /**
+     * Adds a new Kanban section to the currently-selected game. The
+     * section is appended to the end of the list; reordering is a
+     * separate concern handled by {@link reorderKanbanSections}. The
+     * caller mints `id` so it can navigate / scroll-into-view right
+     * after dispatch.
+     */
+    createKanbanSection:
+      (id: string, name: string, gameId?: string | null) => state => {
+        const targetId = gameId ?? state.selected;
+        if (!targetId) return;
+        const game = state.games[targetId];
+        if (!game) return;
+        if (!game.kanbanSections) game.kanbanSections = [];
+        const nextOrder =
+          game.kanbanSections.length === 0
+            ? 0
+            : Math.max(...game.kanbanSections.map(s => s.order)) + 1;
+        game.kanbanSections.push({
+          id,
+          name,
+          collapsed: false,
+          order: nextOrder,
+        });
+      },
+    renameKanbanSection:
+      (sectionId: string, name: string, gameId?: string | null) => state => {
+        const targetId = gameId ?? state.selected;
+        if (!targetId) return;
+        const game = state.games[targetId];
+        if (!game?.kanbanSections) return;
+        const section = game.kanbanSections.find(s => s.id === sectionId);
+        if (!section) return;
+        section.name = name;
+      },
+    /**
+     * Removes a Kanban section from the owning game. Factories that
+     * referenced it must be cleaned up by the caller (see
+     * {@link factoriesSlice.clearFactoriesKanbanSection}), so the slice
+     * stays a pure list mutation and the cross-slice cleanup lives in
+     * one place (the Kanban delete handler).
+     */
+    deleteKanbanSection:
+      (sectionId: string, gameId?: string | null) => state => {
+        const targetId = gameId ?? state.selected;
+        if (!targetId) return;
+        const game = state.games[targetId];
+        if (!game?.kanbanSections) return;
+        const idx = game.kanbanSections.findIndex(s => s.id === sectionId);
+        if (idx === -1) return;
+        game.kanbanSections.splice(idx, 1);
+      },
+    toggleKanbanSectionCollapsed:
+      (sectionId: string, collapsed?: boolean, gameId?: string | null) =>
+      state => {
+        const targetId = gameId ?? state.selected;
+        if (!targetId) return;
+        const game = state.games[targetId];
+        if (!game?.kanbanSections) return;
+        const section = game.kanbanSections.find(s => s.id === sectionId);
+        if (!section) return;
+        section.collapsed = collapsed ?? !section.collapsed;
+      },
+    /**
+     * Replaces the section ordering with the given id list. Ids not in
+     * the new list keep their existing order to stay tolerant of
+     * stale callers (tests, older drag handlers). Sections in the
+     * incoming list have their `order` rewritten to a contiguous
+     * 0..n-1 range so the persisted shape stays clean.
+     */
+    reorderKanbanSections:
+      (orderedIds: string[], gameId?: string | null) => state => {
+        const targetId = gameId ?? state.selected;
+        if (!targetId) return;
+        const game = state.games[targetId];
+        if (!game?.kanbanSections) return;
+        const positionById = new Map<string, number>();
+        orderedIds.forEach((id, index) => {
+          positionById.set(id, index);
+        });
+        game.kanbanSections.forEach(section => {
+          const next = positionById.get(section.id);
+          if (next != null) section.order = next;
+        });
+      },
     toggleAllFactoriesExpanded: (expanded?: boolean) => state => {
       const game = state.games[state.selected ?? ''];
       if (!game) return;
@@ -443,6 +529,21 @@ export function useGameFactoryIsCollapsed(factoryId: string): boolean {
         state.games.selected ?? ''
       ]?.collapsedFactoriesIds?.includes(factoryId) ?? false,
   );
+}
+
+/**
+ * Returns the Kanban sections of the currently-selected game, sorted by
+ * their `order` field. Returns an empty list if the game does not have
+ * any sections yet; callers render the implicit "Unassigned" group
+ * regardless. Tolerant to stale `order` ties because `Array.sort` is
+ * stable in every modern JS engine.
+ */
+export function useGameKanbanSections(): KanbanSection[] {
+  return useShallowStore(state => {
+    const game = state.games.games[state.games.selected ?? ''];
+    if (!game?.kanbanSections) return [];
+    return [...game.kanbanSections].sort((a, b) => a.order - b.order);
+  });
 }
 
 export function useGameFactoriesHasAnyCollapsed(): boolean {

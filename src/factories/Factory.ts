@@ -24,6 +24,18 @@ export interface Factory {
   allowedBuildings?: string[] | null;
   progress?: FactoryProgressStatus | null;
   boardIndex?: number | null;
+  /**
+   * Parent factory id when this factory is a subfactory / production
+   * chain. `null` (or missing) marks a top-level factory. The parent is
+   * always another factory inside the same Game.
+   */
+  parentFactoryId?: string | null;
+  /**
+   * Kanban grouping. Points at a {@link KanbanSection} id on the owning
+   * Game. `null` (or missing) keeps the factory in the implicit
+   * "Unassigned" bucket so existing saves keep rendering unchanged.
+   */
+  kanbanSectionId?: string | null;
 }
 
 export interface FactoryInput {

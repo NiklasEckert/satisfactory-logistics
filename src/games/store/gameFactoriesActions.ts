@@ -98,6 +98,53 @@ export const gameFactoriesActions = createActions({
       get().createFactory(factoryId, factoryWithName);
       get().addFactoryIdToGame(targetId, factoryId);
     },
+  /**
+   * Creates a new factory inside the same game as `parentFactoryId`,
+   * linked back to it via `parentFactoryId`. The caller mints
+   * `newFactoryId` so it can navigate to the subfactory immediately
+   * after dispatch (mirrors `addGameFactory`).
+   *
+   * Subfactories are technically regular factories: the only
+   * persistent difference is the `parentFactoryId` link. Inheriting the
+   * parent's Kanban section keeps related cards visually together when
+   * sections are in use; the user can move the subfactory afterwards.
+   */
+  createSubFactory:
+    (
+      parentFactoryId: string,
+      newFactoryId: string,
+      factory?: Partial<Omit<Factory, 'id'>>,
+    ) =>
+    (state, get) => {
+      const parent = state.factories.factories[parentFactoryId];
+      if (!parent) {
+        throw new Error('Parent factory not found');
+      }
+      const ownerGame = Object.values(state.games.games).find(g =>
+        g.factoriesIds.includes(parentFactoryId),
+      );
+      if (!ownerGame) {
+        throw new Error('Parent factory is not part of any game');
+      }
+      const baseName =
+        factory?.name ??
+        `${parent.name ?? 'Factory'} - Sub ${
+          // Number new subfactories starting from 1 within the parent.
+          Object.values(state.factories.factories).filter(
+            f => f.parentFactoryId === parentFactoryId,
+          ).length + 1
+        }`;
+      get().createFactory(newFactoryId, {
+        ...factory,
+        name: baseName,
+        parentFactoryId,
+        // Inherit the parent's Kanban section by default so a fresh
+        // subfactory shows up next to its parent on the Kanban board.
+        kanbanSectionId:
+          factory?.kanbanSectionId ?? parent.kanbanSectionId ?? null,
+      });
+      get().addFactoryIdToGame(ownerGame.id, newFactoryId);
+    },
   cloneGameFactory: (factoryId: string) => state => {
     const factory = state.factories.factories[factoryId];
     if (!factory) {
@@ -179,6 +226,17 @@ export const gameFactoriesActions = createActions({
     if (state.solvers.instances[factoryId]) {
       delete state.solvers.instances[factoryId];
     }
+    // Promote any subfactories of the deleted parent to top-level
+    // factories (Variant B): the children are usually meaningful
+    // production chains the user does not want to lose, and we keep
+    // the deletion modal intentionally simple. The Kanban-section
+    // assignment stays untouched so cards stay where the user put
+    // them.
+    Object.values(state.factories.factories).forEach(factory => {
+      if (factory.parentFactoryId === factoryId) {
+        factory.parentFactoryId = null;
+      }
+    });
   },
   removeGame: (gameId: string) => state => {
     const game = state.games.games[gameId ?? ''];

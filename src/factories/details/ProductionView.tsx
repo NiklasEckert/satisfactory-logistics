@@ -2,7 +2,9 @@ import { type Path, setByPath } from '@clickbar/dot-diver';
 import {
   ActionIcon,
   Alert,
+  Badge,
   Button,
+  Card,
   Container,
   Divider,
   Group,
@@ -10,17 +12,22 @@ import {
   Stack,
   Text,
   TextInput,
+  Tooltip,
 } from '@mantine/core';
 import {
+  IconArrowUp,
   IconBulb,
   IconCalculator,
+  IconHierarchy,
   IconPlayerPause,
+  IconPlus,
   IconX,
 } from '@tabler/icons-react';
-import { useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useMemo } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { v4 } from 'uuid';
 import { useFormOnChange } from '@/core/form/useFormOnChange';
-import { useStore } from '@/core/zustand';
+import { useShallowStore, useStore } from '@/core/zustand';
 import {
   FactoryInputIcon,
   FactoryOutputIcon,
@@ -33,6 +40,7 @@ import {
   useFactoryInputsOutputs,
   useFactorySimpleAttributes,
 } from '@/factories/store/factoriesSelectors';
+import { useGameKanbanSections } from '@/games/gamesSlice';
 import classes from './ProductionView.module.css';
 
 const progressValues: { value: FactoryProgressStatus; label: string }[] = [
@@ -61,6 +69,7 @@ const progressValues: { value: FactoryProgressStatus; label: string }[] = [
 export const ProductionView = ({ id }: { id: string }) => {
   const factory = useFactorySimpleAttributes(id);
   const { inputs, outputs } = useFactoryInputsOutputs(id);
+  const navigate = useNavigate();
   const update = useCallback(
     (path: Path<Factory>, value: string | null | number) => {
       useStore
@@ -80,6 +89,37 @@ export const ProductionView = ({ id }: { id: string }) => {
     o => o.resource != null && (o.amount ?? 0) > 0,
   );
   const status = factory.progress && progressProperties[factory.progress];
+  const parentFactoryId = useStore(
+    state => state.factories.factories[id]?.parentFactoryId ?? null,
+  );
+  const parentFactoryName = useStore(state =>
+    parentFactoryId
+      ? (state.factories.factories[parentFactoryId]?.name ?? 'Unnamed')
+      : null,
+  );
+  const kanbanSectionId = useStore(
+    state => state.factories.factories[id]?.kanbanSectionId ?? null,
+  );
+  const kanbanSections = useGameKanbanSections();
+  // Select stable Factory references and shape the view-model in
+  // render. Returning freshly-allocated `{id, name}` wrappers from the
+  // selector breaks `useShallow` (each element is a new object ref),
+  // which sends useSyncExternalStore into a forceStoreRerender loop.
+  const subFactoryRefs = useShallowStore(state =>
+    Object.values(state.factories.factories).filter(
+      f => f.parentFactoryId === id,
+    ),
+  );
+  const subFactories = useMemo(
+    () => subFactoryRefs.map(f => ({ id: f.id, name: f.name ?? 'Unnamed' })),
+    [subFactoryRefs],
+  );
+
+  const handleAddSubfactory = () => {
+    const newId = v4();
+    useStore.getState().createSubFactory(id, newId);
+    navigate(`/factories/${newId}`);
+  };
 
   return (
     <Container size="lg" data-tutorial-id="factory-detail">
@@ -214,6 +254,58 @@ export const ProductionView = ({ id }: { id: string }) => {
               </>
             )}
           </Stack>
+          <Stack gap="sm" data-tutorial-id="factory-subfactories">
+            <Group justify="space-between" align="center">
+              <Group gap={6}>
+                <IconHierarchy size={18} />
+                <Text size="lg">Subfactories</Text>
+                <Badge size="xs" variant="light" color="grape">
+                  {subFactories.length}
+                </Badge>
+              </Group>
+              <Button
+                data-tutorial-id="factory-add-subfactory"
+                size="xs"
+                variant="light"
+                color="grape"
+                leftSection={<IconPlus size={14} />}
+                onClick={handleAddSubfactory}
+              >
+                Add subfactory
+              </Button>
+            </Group>
+            {subFactories.length === 0 ? (
+              <Text size="sm" c="dimmed">
+                Break this factory into smaller production chains. Subfactories
+                act as standalone factories linked back to this parent.
+              </Text>
+            ) : (
+              <Stack gap="xs">
+                {subFactories.map(sub => (
+                  <Card
+                    key={sub.id}
+                    component={Link}
+                    to={`/factories/${sub.id}`}
+                    withBorder
+                    p="xs"
+                    radius="sm"
+                  >
+                    <Group justify="space-between" align="center">
+                      <Group gap={6}>
+                        <IconHierarchy size={14} />
+                        <Text size="sm" fw={500}>
+                          {sub.name}
+                        </Text>
+                      </Group>
+                      <Text size="xs" c="dimmed">
+                        Open
+                      </Text>
+                    </Group>
+                  </Card>
+                ))}
+              </Stack>
+            )}
+          </Stack>
         </Stack>
         <Stack
           data-tutorial-id="factory-properties"
@@ -249,6 +341,73 @@ export const ProductionView = ({ id }: { id: string }) => {
                 />
               )
             }
+          />
+          {parentFactoryId && (
+            <Card
+              data-tutorial-id="factory-parent-indicator"
+              withBorder
+              p="xs"
+              radius="sm"
+            >
+              <Stack gap={4}>
+                <Text size="xs" c="dimmed">
+                  Parent factory
+                </Text>
+                <Group gap={6} wrap="nowrap" justify="space-between">
+                  <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
+                    <IconHierarchy size={14} />
+                    <Text size="sm" fw={500} truncate="end">
+                      {parentFactoryName}
+                    </Text>
+                  </Group>
+                  <Group gap={4} wrap="nowrap">
+                    <Tooltip label="Open parent" position="top">
+                      <ActionIcon
+                        variant="subtle"
+                        component={Link}
+                        to={`/factories/${parentFactoryId}`}
+                        aria-label="Open parent factory"
+                      >
+                        <IconArrowUp size={14} />
+                      </ActionIcon>
+                    </Tooltip>
+                    <Tooltip
+                      label="Detach (promote to top-level)"
+                      position="top"
+                    >
+                      <ActionIcon
+                        variant="subtle"
+                        color="gray"
+                        onClick={() =>
+                          useStore.getState().setFactoryParent(id, null)
+                        }
+                        aria-label="Detach from parent"
+                      >
+                        <IconX size={14} />
+                      </ActionIcon>
+                    </Tooltip>
+                  </Group>
+                </Group>
+              </Stack>
+            </Card>
+          )}
+          <Select
+            data-tutorial-id="factory-kanban-section"
+            variant="filled"
+            label="Kanban section"
+            placeholder="Unassigned"
+            data={kanbanSections.map(section => ({
+              value: section.id,
+              label: section.name,
+            }))}
+            value={kanbanSectionId}
+            clearable
+            allowDeselect
+            onChange={value =>
+              useStore.getState().setFactoryKanbanSection(id, value ?? null)
+            }
+            leftSection={<IconHierarchy size={14} />}
+            comboboxProps={{ withinPortal: true }}
           />
         </Stack>
       </Group>

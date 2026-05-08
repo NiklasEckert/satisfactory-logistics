@@ -1,19 +1,24 @@
 import { ActionIcon, Menu, Tooltip } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import {
+  IconCheck,
   IconClipboardCopy,
   IconCopy,
   IconDotsVertical,
   IconDownload,
   IconExternalLink,
+  IconHierarchy,
+  IconLayoutKanban,
   IconTrash,
 } from '@tabler/icons-react';
 import dayjs from 'dayjs';
 import { camelCase } from 'lodash';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { v4 } from 'uuid';
 import { useStore } from '@/core/zustand';
 import { confirmDeleteFactory } from '@/factories/details/confirmDeleteFactory';
+import { useGameKanbanSections } from '@/games/gamesSlice';
 import { serializeFactory } from '@/games/store/gameFactoriesActions';
 
 export interface IFactoryActionsMenuProps {
@@ -48,9 +53,20 @@ export function FactoryActionsMenu(props: IFactoryActionsMenuProps) {
   const factoryName = useStore(
     state => state.factories.factories[factoryId]?.name ?? '',
   );
+  const currentSectionId = useStore(
+    state => state.factories.factories[factoryId]?.kanbanSectionId ?? null,
+  );
+  const sections = useGameKanbanSections();
+  const navigate = useNavigate();
 
   const handleDuplicate = () => {
     useStore.getState().cloneGameFactory(factoryId);
+  };
+
+  const handleCreateSubFactory = () => {
+    const newFactoryId = v4();
+    useStore.getState().createSubFactory(factoryId, newFactoryId);
+    navigate(`/factories/${newFactoryId}`);
   };
 
   const handleExport = () => {
@@ -151,6 +167,74 @@ export function FactoryActionsMenu(props: IFactoryActionsMenuProps) {
             </Menu.Item>
             <Menu.Divider />
           </>
+        )}
+        <Menu.Item
+          data-tutorial-id="factory-actions-add-subfactory"
+          leftSection={<IconHierarchy size={16} stroke={1.5} />}
+          onClick={e => {
+            stop(e);
+            handleCreateSubFactory();
+          }}
+        >
+          Add subfactory
+        </Menu.Item>
+        {(sections.length > 0 || currentSectionId != null) && (
+          <Menu
+            shadow="md"
+            position="left-start"
+            withinPortal
+            trigger="hover"
+            offset={0}
+          >
+            <Menu.Target>
+              <Menu.Item
+                data-tutorial-id="factory-actions-move-section"
+                leftSection={<IconLayoutKanban size={16} stroke={1.5} />}
+                closeMenuOnClick={false}
+                onClick={stop}
+              >
+                Move to section
+              </Menu.Item>
+            </Menu.Target>
+            <Menu.Dropdown onClick={stop} onMouseDown={stop}>
+              <Menu.Item
+                leftSection={
+                  currentSectionId == null ? (
+                    <IconCheck size={16} stroke={1.5} />
+                  ) : (
+                    <span style={{ display: 'inline-block', width: 16 }} />
+                  )
+                }
+                onClick={e => {
+                  stop(e);
+                  useStore.getState().setFactoryKanbanSection(factoryId, null);
+                }}
+              >
+                Unassigned
+              </Menu.Item>
+              {sections.length > 0 && <Menu.Divider />}
+              {sections.map(section => (
+                <Menu.Item
+                  key={section.id}
+                  leftSection={
+                    currentSectionId === section.id ? (
+                      <IconCheck size={16} stroke={1.5} />
+                    ) : (
+                      <span style={{ display: 'inline-block', width: 16 }} />
+                    )
+                  }
+                  onClick={e => {
+                    stop(e);
+                    useStore
+                      .getState()
+                      .setFactoryKanbanSection(factoryId, section.id);
+                  }}
+                >
+                  {section.name}
+                </Menu.Item>
+              ))}
+            </Menu.Dropdown>
+          </Menu>
         )}
         <Menu.Item
           data-tutorial-id="factory-actions-duplicate"

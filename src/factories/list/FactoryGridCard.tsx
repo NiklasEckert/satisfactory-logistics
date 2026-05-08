@@ -1,5 +1,6 @@
 import { type Path, setByPath } from '@clickbar/dot-diver';
-import { Card, Flex, Group, Stack, Text } from '@mantine/core';
+import { Badge, Card, Flex, Group, Stack, Text } from '@mantine/core';
+import { IconHierarchy } from '@tabler/icons-react';
 import { useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useStore } from '@/core/zustand';
@@ -14,11 +15,23 @@ import classes from './FactoryGridCard.module.css';
 export interface IFactoryGridCard {
   id: string;
   showProgressStatus?: boolean;
+  /**
+   * Whether to display the subfactory badge / parent-name hint. The
+   * Kanban view groups subfactories under their parent visually, so it
+   * suppresses the parent label to keep cards compact; list views opt
+   * in.
+   */
+  showParentHint?: boolean;
 }
 
 export function FactoryGridCard(props: IFactoryGridCard) {
-  const { id, showProgressStatus = true } = props;
+  const { id, showProgressStatus = true, showParentHint = true } = props;
   const factory = useStore(state => state.factories.factories[id]);
+  const parentName = useStore(state => {
+    const parentId = state.factories.factories[id]?.parentFactoryId;
+    if (!parentId) return null;
+    return state.factories.factories[parentId]?.name ?? 'Unnamed';
+  });
   const updater = useCallback(
     (path: Path<Factory>, value: string | null | number) => {
       useStore
@@ -53,6 +66,18 @@ export function FactoryGridCard(props: IFactoryGridCard) {
           className={classes.cardContent}
         >
           <Group gap="xs" wrap="nowrap">
+            {parentName && showParentHint && (
+              <Badge
+                data-tutorial-id="factory-subfactory-badge"
+                size="xs"
+                variant="light"
+                color="grape"
+                leftSection={<IconHierarchy size={10} stroke={2} />}
+                title={`Subfactory of ${parentName}`}
+              >
+                {parentName}
+              </Badge>
+            )}
             <Text fw={500} size="lg">
               {factory.name ?? 'Unnamed'}
             </Text>

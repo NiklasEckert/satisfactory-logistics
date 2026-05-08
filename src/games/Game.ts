@@ -2,6 +2,24 @@ import type { JSONContent } from '@tiptap/react';
 import type { Tables } from '@/core/database.types';
 import type { SavegameNodeOverride } from '@/recipes/savegame/ParseSavegameMessages';
 
+/**
+ * A user-defined Kanban-board section. Sections live on the {@link Game}
+ * because the Kanban view is a per-game presentation: every factory
+ * referenced by `kanbanSectionId` belongs to the same game, and the
+ * `collapsed` UI state should travel with the save (sync, backups).
+ *
+ * Factories without a `kanbanSectionId` render in an implicit
+ * "Unassigned" group, so a missing section list (existing saves before
+ * v11) keeps the board rendering exactly as before.
+ */
+export interface KanbanSection {
+  id: string;
+  name: string;
+  collapsed: boolean;
+  /** Sort key inside the Kanban view. Smaller renders first. */
+  order: number;
+}
+
 export interface Game {
   id: string;
   name: string;
@@ -12,6 +30,11 @@ export interface Game {
   allowedRecipes?: string[];
   allowedBuildings?: string[];
   collapsedFactoriesIds?: string[];
+  /**
+   * User-defined Kanban sections for this game. Optional so legacy
+   * saves stay valid; an absent / empty list means "Unassigned only".
+   */
+  kanbanSections?: KanbanSection[];
   notes?: JSONContent | null;
   /**
    * Map page: ids of resource nodes the player has marked as "used"
